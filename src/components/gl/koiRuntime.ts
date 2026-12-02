@@ -30,8 +30,8 @@ export function mountKoi(container: HTMLElement, { still, count }: { still: bool
   canvas.style.cssText = "display:block;width:100%;height:100%";
   container.appendChild(canvas);
 
-  // phones show at most three fish, so they only download three
-  const names = mobile ? FISH_NAMES.slice(0, 3) : FISH_NAMES;
+  // every screen size swims all five koi (phones get the smaller textures)
+  const names = FISH_NAMES;
   const init: KoiInit = {
     width: container.clientWidth || window.innerWidth,
     height: container.clientHeight || window.innerHeight,

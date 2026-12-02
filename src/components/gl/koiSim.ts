@@ -215,7 +215,8 @@ export class KoiSim {
     const W = this.W;
     const mobile = W < 700;
     const big = mobile ? Math.min(W * 0.42, 190) : clamp(W * 0.22, 260, 420);
-    const small = mobile ? Math.min(W * 0.27, 110) : clamp(W * 0.105, 130, 185);
+    // past the hero the koi shrink to about half their hero size, on phones as on desktop
+    const small = mobile ? Math.min(W * 0.2, 90) : clamp(W * 0.105, 130, 185);
     return small + (big - small) * this.heroEased;
   }
 
@@ -262,8 +263,8 @@ export class KoiSim {
   frame(dt: number) {
     dt = Math.min(dt, 0.1);
     this.heroEased += (this.hero - this.heroEased) * ease(2.2, dt);
-    // phones: once the hero has scrolled away the koi leave, so they never cover text
-    const shown = this.W < 700 && this.hero < 0.3 ? 0 : this.count;
+    // the koi stay with the reader down the whole page, on phones as on desktop
+    const shown = this.count;
     this.fish.forEach((f, i) => (f.target = i < shown ? 1 : 0));
     if (!this.still) {
       let left = dt;

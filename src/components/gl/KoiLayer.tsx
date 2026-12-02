@@ -2,15 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { useMounted, useReducedMotion, useViewportWidth, useWebGL2 } from "@/lib/hooks";
+import { useMounted, useReducedMotion, useWebGL2 } from "@/lib/hooks";
 import type { KoiController } from "./koiRuntime";
 
-function countFor(path: string, w: number) {
-  const mobile = w < 700;
-  // Phones have no empty margins, so a swimming koi would always sit on top of text:
-  // there, the koi swim only in the home hero. Desktop keeps small koi on every page.
-  if (path === "/") return mobile ? 3 : 5;
-  if (mobile) return 0;
+// Phones and desktop show the same koi on every page. The layer ignores taps, so fish
+// swimming over text never block a link or button.
+function countFor(path: string) {
+  if (path === "/") return 5;
   if (path.startsWith("/visit") || path.startsWith("/collection/")) return 2;
   return 3;
 }
@@ -22,14 +20,13 @@ function countFor(path: string, w: number) {
 export default function KoiLayer() {
   const ref = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
-  const w = useViewportWidth();
   const still = useReducedMotion();
   const supported = useWebGL2();
   const ctl = useRef<KoiController | null>(null);
-  const mounted = useMounted(); // the real screen width is only known after hydration
-  const count = mounted ? countFor(pathname, w) : 0;
+  const mounted = useMounted(); // start the koi only after hydration
+  const count = mounted ? countFor(pathname) : 0;
   const countRef = useRef(count);
-  // only load three.js and the fish once a page actually shows koi (phones skip it elsewhere)
+  // only load three.js and the fish once a page actually shows koi
   const [needed, setNeeded] = useState(false);
   if (count > 0 && !needed) setNeeded(true);
 
