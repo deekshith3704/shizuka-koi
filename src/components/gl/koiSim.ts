@@ -34,6 +34,7 @@ export type KoiInit = {
   still: boolean;
   count: number;
   heroFraction: number;
+  rest: boolean;
   textures: string[]; // absolute URLs
 };
 
@@ -42,7 +43,8 @@ export type KoiMessage =
   | { type: "pointer"; x: number; y: number; active: boolean }
   | { type: "count"; count: number }
   | { type: "hero"; fraction: number }
-  | { type: "tap"; x: number; y: number };
+  | { type: "tap"; x: number; y: number }
+  | { type: "rest"; on: boolean };
 
 type Fish = {
   x: number;
@@ -65,6 +67,7 @@ type Fish = {
   fy: number;
   opacity: number;
   target: number;
+  out: 0 | 1 | 2; // 0 swimming · 1 leaving through an edge · 2 waiting off-screen
   body: Mesh;
   shadow: Mesh;
   group: Group;
@@ -92,6 +95,9 @@ export class KoiSim {
   private count: number;
   private hero: number;
   private heroEased: number;
+  // "return to the pond": past the hero the koi swim off the screen and wait there
+  private rest: boolean;
+  private away = false;
   private time = 0;
   private pointer = { x: -9999, y: -9999, active: false };
 
@@ -102,7 +108,8 @@ export class KoiSim {
     this.count = init.count;
     this.hero = init.heroFraction;
     this.heroEased = init.heroFraction;
-    this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: false, powerPreference: "high-performance" });
+    this.rest = init.rest;
+    this.renderer =new WebGLRenderer({ canvas, alpha: true, antialias: false, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(init.dpr);
     this.renderer.outputColorSpace = LinearSRGBColorSpace;
     this.renderer.toneMapping = NoToneMapping;
@@ -158,6 +165,7 @@ export class KoiSim {
         fy: 0,
         opacity: this.still ? (i < this.count ? 1 : 0) : 0,
         target: i < this.count ? 1 : 0,
+        out: 0,
         body,
         shadow,
         group,
@@ -175,13 +183,59 @@ export class KoiSim {
       this.fish.forEach((f, i) => (f.target = i < m.count ? 1 : 0));
     } else if (m.type === "hero") this.hero = m.fraction;
     else if (m.type === "tap") this.scare(m.x, m.y);
+    else if (m.type === "rest") this.rest = m.on;
+  }
+
+  /** Head for the nearest screen edge (preferring one ahead, so there is no sharp turn) and swim out. */
+  private leave(f: Fish) {
+    if (this.still) return;
+    const W = this.W;
+    const H = this.H;
+    // a fish still waiting outside from its entrance simply stays there
+    if (f.x < 0 || f.x > W || f.y < 0 || f.y > H) {
+      f.out = 2;
+      return;
+    }
+    const m = this.baseLength() * f.scale * 1.5;
+    const exits = [
+      { x: -m, y: f.y, d: f.x },
+      { x: W + m, y: f.y, d: W - f.x },
+      { x: f.x, y: -m, d: f.y },
+      { x: f.x, y: H + m, d: H - f.y },
+    ];
+    let best = exits[0];
+    let bestScore = Infinity;
+    for (const e of exits) {
+      const ahead = Math.cos(Math.atan2(e.y - f.y, e.x - f.x) - f.angle); // -1 behind … 1 ahead
+      const score = e.d - ahead * Math.min(W, H) * 0.25;
+      if (score < bestScore) {
+        bestScore = score;
+        best = e;
+      }
+    }
+    f.gx = best.x;
+    f.gy = best.y;
+    f.out = 1;
+    f.startle = 0;
+    f.fright = 0;
+  }
+
+  /** Back into the pond: a fish waiting off-screen turns in from where it left. */
+  private comeBack(f: Fish) {
+    if (f.out === 2) {
+      f.angle = Math.atan2(this.H / 2 - f.y, this.W / 2 - f.x) + rand(-0.3, 0.3);
+      f.omega = 0;
+      f.bend = 0;
+    }
+    f.out = 0;
+    this.pickGoal(f);
   }
 
   /** A tap or click: every koi within reach darts away from it, the closest ones hardest. */
   private scare(x: number, y: number) {
     const reach = Math.max(this.W, this.H) * 0.6;
     for (const f of this.fish) {
-      if (f.target === 0) continue;
+      if (f.target === 0 || f.out !== 0) continue;
       const d = Math.hypot(f.x - x, f.y - y);
       if (d > reach) continue;
       const near = 1 - d / reach;
@@ -263,8 +317,17 @@ export class KoiSim {
   frame(dt: number) {
     dt = Math.min(dt, 0.1);
     this.heroEased += (this.hero - this.heroEased) * ease(2.2, dt);
-    // the koi stay with the reader down the whole page, on phones as on desktop
-    const shown = this.count;
+    // resting: the hero always keeps its koi; everywhere past it they leave the screen
+    const away = this.rest && this.hero < 0.3;
+    if (away !== this.away) {
+      this.away = away;
+      for (const f of this.fish) {
+        if (away) this.leave(f);
+        else this.comeBack(f);
+      }
+    }
+    // (with reduced motion nothing swims, so resting koi simply fade out)
+    const shown = this.still && away ? 0 : this.count;
     this.fish.forEach((f, i) => (f.target = i < shown ? 1 : 0));
     if (!this.still) {
       let left = dt;
@@ -286,18 +349,19 @@ export class KoiSim {
       angle: f.angle,
       speed: f.speed,
       length: this.baseLength() * f.scale,
-      visible: f.opacity > 0.02,
+      visible: f.opacity > 0.02 && f.out !== 2,
     }));
   }
 
   private swim(f: Fish, dt: number) {
+    if (f.out === 2) return; // waiting off-screen until the koi are called back
     const L = this.baseLength() * f.scale;
     const base = 0.3 * L + 22; // px/s: calm, a little faster for bigger fish
     f.goalAge += dt;
 
     // startled by a close pointer: new goal away from it, and a short burst
     const p = this.pointer;
-    if (p.active) {
+    if (p.active && f.out === 0) {
       const d = Math.hypot(f.x - p.x, f.y - p.y);
       const R = this.W < 700 ? 120 : 190;
       if (d < R && f.startle <= 0.2) {
@@ -309,14 +373,15 @@ export class KoiSim {
 
     // choose the next goal well before arriving, or if this one has taken too long
     const toGoal = Math.hypot(f.gx - f.x, f.gy - f.y);
-    if (toGoal < L * 1.6 || f.goalAge > 12) this.pickGoal(f);
+    // (a leaving koi keeps its exit as the goal)
+    if (f.out === 0 && (toGoal < L * 1.6 || f.goalAge > 12)) this.pickGoal(f);
 
     // where it wants to go: towards the goal, nudged apart from close neighbours
     let wx = (f.gx - f.x) / (toGoal || 1);
     let wy = (f.gy - f.y) / (toGoal || 1);
     const R = L * 1.3;
     for (const o of this.fish) {
-      if (o === f || o.opacity < 0.1) continue;
+      if (o === f || o.opacity < 0.1 || o.out === 2) continue;
       const dx = f.x - o.x;
       const dy = f.y - o.y;
       const d = Math.hypot(dx, dy);
@@ -327,7 +392,8 @@ export class KoiSim {
       }
     }
     // look ahead along the heading: if the fish would soon cross an edge, start turning in now
-    {
+    // (skipped while it is leaving, since then crossing the edge is the point)
+    if (f.out === 0) {
       const look = L * 1.4 + f.speed * 1.2;
       const ax = f.x + Math.cos(f.angle) * look;
       const ay = f.y + Math.sin(f.angle) * look;
@@ -357,9 +423,10 @@ export class KoiSim {
     const breathe = 0.9 + 0.15 * Math.sin(this.time * 0.23 + f.seed);
     const turning = clamp(Math.abs(f.omega) / MAX_OMEGA, 0, 1);
     const scared = f.fright * Math.min(1, f.startle / 2.2); // fades out as it calms down
+    const leaving = f.out === 1 ? 1.3 : 1; // a purposeful, unhurried swim home
     const target = Math.max(
       base * 0.7,
-      base * f.cruise * breathe * (1 - 0.25 * turning) * (1 + f.startle * 0.6 + scared * 2.4),
+      base * f.cruise * breathe * leaving * (1 - 0.25 * turning) * (1 + f.startle * 0.6 + scared * 2.4),
     );
     f.speed += (target - f.speed) * ease(f.startle > 0 ? (scared > 0.05 ? 5 : 2.5) : 0.9, dt);
     if (f.startle <= 0) f.fright = 0;
@@ -378,6 +445,9 @@ export class KoiSim {
     const hy = Math.sin(f.angle);
     f.x += hx * f.speed * dt;
     f.y += hy * f.speed * dt;
+    // fully past the edge (body and shadow): it has left, and waits there
+    const gone = L * 0.75;
+    if (f.out === 1 && (f.x < -gone || f.x > this.W + gone || f.y < -gone || f.y > this.H + gone)) f.out = 2;
 
     // body bend follows the turn: curvature = ω / v, tail offset ≈ L / 2R towards the inside
     const curv = f.omega / Math.max(f.speed, 10);
@@ -397,7 +467,7 @@ export class KoiSim {
     const H = this.H;
     for (const f of this.fish) {
       if (this.still) f.opacity = f.target;
-      const visible = f.opacity > 0.02;
+      const visible = f.opacity > 0.02 && f.out !== 2;
       f.group.visible = visible;
       if (!visible) continue;
       const L = this.baseLength() * f.scale;

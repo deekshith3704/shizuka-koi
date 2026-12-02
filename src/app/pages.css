@@ -11,6 +11,57 @@
   z-index: 60;
   pointer-events: none;
 }
+/* phones: send the koi back to the pond (or call them back), shown once past the hero */
+.koi-rest {
+  position: fixed;
+  right: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 70;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0 1rem 0 0.85rem;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(246, 244, 238, 0.82);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.5) inset, 0 6px 24px rgba(7, 17, 79, 0.14);
+  color: var(--blue);
+  font: inherit;
+  font-size: 0.82rem;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  /* hidden until the reader leaves the hero */
+  opacity: 0;
+  transform: translateY(12px);
+  visibility: hidden;
+  transition:
+    opacity 260ms var(--ease),
+    transform 260ms var(--ease),
+    visibility 0s linear 260ms;
+}
+.koi-rest.is-shown {
+  opacity: 1;
+  transform: none;
+  visibility: visible;
+  transition:
+    opacity 260ms var(--ease),
+    transform 260ms var(--ease),
+    visibility 0s;
+}
+.koi-rest span {
+  color: var(--ink);
+}
+.koi-rest:active {
+  transform: scale(0.96);
+}
+.koi-rest:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
 .sec-head {
   display: grid;
   grid-template-columns: 1.3fr 1fr;

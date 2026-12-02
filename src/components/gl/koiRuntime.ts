@@ -2,7 +2,7 @@ import { KoiSim, type KoiInit, type KoiMessage } from "./koiSim";
 import { FISH_NAMES, fishTexture } from "./fishMaterial";
 import { pond, type FishState } from "@/lib/pond";
 
-export type KoiController = { setCount: (n: number) => void; dispose: () => void };
+export type KoiController = { setCount: (n: number) => void; setRest: (on: boolean) => void; dispose: () => void };
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const smooth = (e0: number, e1: number, x: number) => {
@@ -24,14 +24,17 @@ function heroFraction() {
  * Mount the koi into a fixed full-screen container. The simulation and drawing run in a
  * Web Worker on an OffscreenCanvas where the browser supports it, otherwise on this thread.
  */
-export function mountKoi(container: HTMLElement, { still, count }: { still: boolean; count: number }): KoiController {
+export function mountKoi(
+  container: HTMLElement,
+  { still, count, rest }: { still: boolean; count: number; rest: boolean },
+): KoiController {
   const mobile = window.innerWidth < 700;
   const canvas = document.createElement("canvas");
   canvas.style.cssText = "display:block;width:100%;height:100%";
   container.appendChild(canvas);
 
-  // every screen size swims all five koi (phones get the smaller textures)
-  const names = FISH_NAMES;
+  // phones show at most three fish, so they only download three
+  const names = mobile ? FISH_NAMES.slice(0, 3) : FISH_NAMES;
   const init: KoiInit = {
     width: container.clientWidth || window.innerWidth,
     height: container.clientHeight || window.innerHeight,
@@ -39,6 +42,7 @@ export function mountKoi(container: HTMLElement, { still, count }: { still: bool
     still,
     count,
     heroFraction: heroFraction(),
+    rest,
     textures: names.map((n) => new URL(fishTexture(n, mobile ? 640 : 800), location.href).href),
   };
 
@@ -155,6 +159,10 @@ export function mountKoi(container: HTMLElement, { still, count }: { still: bool
   return {
     setCount(n) {
       send({ type: "count", count: n });
+      queue();
+    },
+    setRest(on) {
+      send({ type: "rest", on });
       queue();
     },
     dispose() {
