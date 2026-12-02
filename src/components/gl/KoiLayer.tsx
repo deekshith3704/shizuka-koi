@@ -31,7 +31,7 @@ function readRest() {
 /**
  * The koi that swim over every page. three.js and the fish textures load once the
  * browser is idle after the first paint, so they never slow the page down.
- * On phones, a small button past the hero lets the reader send the koi back to the pond
+ * Past the hero, a small button lets the reader send the koi back to the pond
  * (they swim off the screen) and call them back again; the hero always keeps its koi.
  */
 export default function KoiLayer() {
@@ -47,7 +47,7 @@ export default function KoiLayer() {
   const countRef = useRef(count);
   // the reader's choice, remembered across pages and visits (the button only renders after hydration)
   const [rest, setRest] = useState(() => (typeof window === "undefined" ? false : readRest()));
-  const resting = rest && mobile; // desktop is never affected
+  const resting = rest && mounted;
   const restingRef = useRef(resting);
   const [past, setPast] = useState(false);
   // only load three.js and the fish once a page actually shows koi
@@ -66,7 +66,7 @@ export default function KoiLayer() {
 
   // show the button only once the reader has left the hero
   useEffect(() => {
-    if (!mobile) return;
+    if (!mounted) return;
     let raf = 0;
     const check = () => {
       cancelAnimationFrame(raf);
@@ -80,7 +80,7 @@ export default function KoiLayer() {
       window.removeEventListener("scroll", check);
       window.removeEventListener("resize", check);
     };
-  }, [mobile, pathname]);
+  }, [mounted, pathname]);
 
   useEffect(() => {
     const el = ref.current;
@@ -113,7 +113,7 @@ export default function KoiLayer() {
   return (
     <>
       <div ref={ref} className="koi-layer" aria-hidden="true" />
-      {mobile && supported && count > 0 && (
+      {mounted && supported && count > 0 && (
         <button
           type="button"
           className={`koi-rest ${past ? "is-shown" : ""}`}
