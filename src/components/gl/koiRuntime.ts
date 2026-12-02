@@ -38,7 +38,9 @@ export function mountKoi(
   const init: KoiInit = {
     width: container.clientWidth || window.innerWidth,
     height: container.clientHeight || window.innerHeight,
-    dpr: Math.min(window.devicePixelRatio || 1, mobile ? 1.25 : 1.75),
+    // phones have 2–3× screens: drawing at only 1.25× made the koi visibly soft, and three
+    // small fish are cheap enough to draw at 2×
+    dpr: Math.min(window.devicePixelRatio || 1, mobile ? 2 : 1.75),
     still,
     count,
     heroFraction: heroFraction(),
